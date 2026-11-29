@@ -862,7 +862,57 @@ function fitHeader(){
 window.addEventListener("resize",resize);
 window.addEventListener("resize",fitHeader);window.addEventListener("orientationchange",fitHeader);window.addEventListener("load",fitHeader);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitHeader);
-window.addEventListener("load",function(){resize();setTab("towns");setupFilters();renderTowns();renderStats();document.getElementById("iTotal").textContent=pts.length;hideSidebar();if(IS_TOUCH){document.getElementById("hint").textContent="Pinch = Zoom  |  Drag = Pan  |  Tap a pin = Details";}if(window.location.hash==="#hidden"){hideAllPins();}draw();loadImg();});
+function urlGroups(){
+  var mods=[16,17,18,19,20,21,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42];
+  return [
+    {k:"town",p:"town",all:TOWNS.filter(function(_,i){return mods.indexOf(i)===-1;})},
+    {k:"type",p:"type",all:TYPES.concat(["Hardcore"])},
+    {k:"cat",p:"cat",all:CATS},
+    {k:"mapmod",p:"mod",all:TOWNS.filter(function(_,i){return mods.indexOf(i)!==-1;})}
+  ];
+}
+function getFilter(k){return k==="town"?fTown:k==="type"?fType:k==="cat"?fCat:fMapMod;}
+function setFilter(k,s){if(k==="town")fTown=s;else if(k==="type")fType=s;else if(k==="cat")fCat=s;else fMapMod=s;}
+function urlList(a){return a.map(function(v){return encodeURIComponent(v).split("%20").join("+");}).join(",");}
+function defaultMap(sel){for(var i=0;i<sel.options.length;i++){if(sel.options[i].defaultSelected)return sel.options[i].value;}return sel.options[0].value;}
+function syncUrl(){
+  var q=[];
+  var sel=document.getElementById("mapSelect");
+  if(sel.value!==defaultMap(sel))q.push("map="+encodeURIComponent(sel.value));
+  if(mode==="balance")q.push("balanced=1");
+  urlGroups().forEach(function(g){
+    var f=getFilter(g.k),isMod=g.k==="mapmod";
+    if(f===null){if(isMod)q.push("hidemod=");return;}
+    if(isMod&&f.size===0)return;
+    var names=[].map.call(document.querySelectorAll("#panel-"+g.k+" input[type=checkbox]"),function(cb){return cb.value;});
+    var shown=names.filter(function(v){return f.has(v);}),hidden=names.filter(function(v){return !f.has(v);});
+    if(shown.length&&hidden.length<=shown.length)q.push("hide"+g.p+"="+urlList(hidden));
+    else q.push("show"+g.p+"="+urlList(shown));
+  });
+  var url=window.location.pathname+(q.length?"?"+q.join("&"):"")+(allPinsHidden?"#hidden":"");
+  if(url!==window.location.pathname+window.location.search+window.location.hash)window.history.replaceState(null,"",url);
+}
+function applyUrlState(){
+  var raw={};
+  window.location.search.substring(1).split("&").forEach(function(part){
+    var i=part.indexOf("=");
+    if(i>0)raw[part.substring(0,i)]=part.substring(i+1);
+  });
+  function list(s){return s.split(",").filter(function(v){return v!=="";}).map(function(v){v=v.split("+").join(" ");try{return decodeURIComponent(v);}catch(e){return v;}});}
+  var sel=document.getElementById("mapSelect");
+  [].forEach.call(sel.options,function(o){if(raw.map===encodeURIComponent(o.value))sel.value=o.value;});
+  if(raw.balanced==="1"&&mode!=="balance")toggleMode("balance");
+  urlGroups().forEach(function(g){
+    var show=raw["show"+g.p],hide=raw["hide"+g.p],f;
+    if(show!==undefined)f=new Set(list(show));
+    else if(hide!==undefined){f=new Set(g.all);list(hide).forEach(function(v){f.delete(v);});if(f.size===g.all.length)f=null;}
+    else return;
+    setFilter(g.k,f);syncCheckboxes(g.k,f);updateFilterBtn(g.k);
+  });
+}
+document.addEventListener("click",function(){setTimeout(syncUrl,0);});
+document.addEventListener("change",function(){setTimeout(syncUrl,0);});
+window.addEventListener("load",function(){resize();setTab("towns");setupFilters();renderTowns();renderStats();document.getElementById("iTotal").textContent=pts.length;hideSidebar();if(IS_TOUCH){document.getElementById("hint").textContent="Pinch = Zoom  |  Drag = Pan  |  Tap a pin = Details";}if(window.location.hash==="#hidden"){hideAllPins();}applyUrlState();draw();loadImg();});
 
 </script>
 </body>
